@@ -7,21 +7,14 @@ import secrets
 import uuid
 from pathlib import Path
 from typing import Dict, List
-
 from dotenv import load_dotenv
+load_dotenv(Path(__file__).parent / ".env", override=True)
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from google import genai
+from google.genai import types
 from pydantic import BaseModel
 from PyPDF2 import PdfReader
-
-load_dotenv()
-
-try:
-    import anthropic
-except ImportError:  # anthropic not installed -> mock mode
-    anthropic = None
-
 app = FastAPI(title="PDF Q&A Tool v2")
-
 
 def verify_key(x_api_key: str = Header(None)):
     expected = os.getenv("APP_API_KEY")
@@ -30,10 +23,13 @@ def verify_key(x_api_key: str = Header(None)):
 
 
 # ---------- Config ----------
-API_KEY = os.getenv("ANTHROPIC_API_KEY")
-MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
-client = anthropic.Anthropic(api_key=API_KEY) if (anthropic and API_KEY) else None
+API_KEY = os.getenv("GEMINI_API_KEY")
+MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+client = genai.Client(api_key=API_KEY) if API_KEY else None
 MOCK_MODE = client is None
+print("MOCK MODE:", MOCK_MODE, "| GEMINI_API_KEY found:", bool(API_KEY), "| MODEL:", MODEL)
+
+
 
 DATA_FILE = Path("data.json")
 CHUNK_SIZE = 800
@@ -98,24 +94,24 @@ def keyword_search(question: str, chunks: List[dict]) -> List[dict]:
         return top
     return chunks[:TOP_K]
 
-
 def ask_llm(question: str, context: str) -> str:
     if MOCK_MODE:
         return "[MOCK MODE - no API key set] Most relevant text found:\n\n" + context[:500]
-    msg = client.messages.create(
+    resp = client.models.generate_content(
         model=MODEL,
-        max_tokens=1000,
-        system=(
-            "You answer questions using ONLY the provided document context. "
-            "If the answer is not in the context, say so clearly. "
-            "Reply in the same language as the question."
+        contents=f"Context:\n{context}\n\nQuestion: {question}",
+        config=types.GenerateContentConfig(
+            system_instruction=(
+                "You answer questions using ONLY the provided document context. "
+                "If the answer is not in the context, say so clearly. "
+                "Reply in the same language as the question."
+            ),
+            max_output_tokens=1000,
         ),
-        messages=[
-            {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {question}"}
-        ],
     )
-    return msg.content[0].text
-
+    if not resp.text:
+        raise ValueError("Empty response from Gemini (maybe blocked)")
+    return resp.text
 
 # ---------- Models ----------
 class QuestionRequest(BaseModel):
@@ -197,12 +193,11 @@ async def upload_pdf(file: UploadFile = File(...)):
         "filename": documents[doc_id]["filename"],
         "pages": len(pages),
         "chunks": len(chunks),
-        "chars_extracted": sum(len(p) for p in pages),
+        "chars_ex ,BĀtracted": sum(len(p) for p in pages),
     }
 
-
 @app.post("/ask/", dependencies=[Depends(verify_key)])
-async def ask(req: QuestionRequest):
+def ask(req: QuestionRequest):
     doc = documents.get(req.doc_id)
     if not doc:
         raise HTTPException(status_code=404, detail="doc_id not found. Upload the PDF first.")

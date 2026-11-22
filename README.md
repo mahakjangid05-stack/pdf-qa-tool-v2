@@ -1,11 +1,11 @@
-# PDF Q&A API (v2)
+﻿# PDF Q&A API (v2)
 
-Upload a PDF and ask questions about it. Answers are generated from the document's own content using RAG + Claude.
+Upload a PDF and ask questions about it. Answers are generated from the document's own content using RAG + Gemini.
 
 ## Features
 - PDF upload with text extraction and chunking
 - Retrieval using ChromaDB
-- Answers from the Anthropic Claude API
+- Answers from the Anthropic Gemini API
 - SQLite chat history per document
 - Duplicate upload detection
 - X-API-Key authentication
@@ -13,7 +13,7 @@ Upload a PDF and ask questions about it. Answers are generated from the document
 - Automated tests with pytest
 
 ## Tech Stack
-Python, FastAPI, ChromaDB, SQLite, PyPDF2, Anthropic API, pytest
+Python, FastAPI, ChromaDB, SQLite, PyPDF2, Gemini API, pytest
 
 ## Setup
 ```bash

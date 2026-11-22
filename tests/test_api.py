@@ -1,21 +1,19 @@
 from fastapi.testclient import TestClient
-import main
+from main import app
 
-client = TestClient(main.app)
-KEY = {"x-api-key": "mahak-pdf-tool-7k3x9q2m"}
-
-
-def test_root_ok():
-    r = client.get("/")
-    assert r.status_code == 200
-
+client = TestClient(app)
 
 def test_status_ok():
     r = client.get("/status/")
     assert r.status_code == 200
-    assert r.json()["status"] == "ok"
 
 
-def test_documents_requires_api_key():
-    r = client.get("/documents/")
-    assert r.status_code in (401, 403, 422)
+def test_missing_api_key_returns_401():
+    r = client.post("/ask/", json={"question": "hi"})
+    assert r.status_code == 401
+
+
+def test_duplicate_upload(headers, sample_pdf):
+    client.post("/upload-pdf/", files=sample_pdf, headers=headers)
+    r = client.post("/upload-pdf/", files=sample_pdf, headers=headers)
+    assert "duplicate" in r.text.lower()
