@@ -51,3 +51,11 @@ pytest -v
 
 ## Demo
 (demo video ka link, baad mein daalna)
+
+## Evaluation
+
+Tested with 6 questions on the "The Last Lesson" PDF using evaluation/run_eval.py.
+
+Score: 4/6 questions answered correctly.
+
+To run: start the server, set DOC_ID in evaluation/run_eval.py, then run `python evaluation/run_eval.py`
