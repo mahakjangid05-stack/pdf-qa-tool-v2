@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f3ee">
+  <title>Pagewise — PDF Q&amp;A</title>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#202b27;background:#f5f3ee;font-synthesis:none;text-rendering:optimizeLegibility;--green:#174b3d;--muted:#6c7771;--line:#dce1da;--white:#fff}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#e5ede5 0,transparent 55%),#f5f3ee}
+    button,input{font:inherit}button{cursor:pointer}.shell{max-width:1120px;margin:auto;padding:28px 24px 48px}.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:30px}.brand{display:flex;align-items:center;gap:12px;font-size:18px;font-weight:750;letter-spacing:-.04em}.mark{width:36px;height:36px;border-radius:11px;background:var(--green);color:white;display:grid;place-items:center;font-size:18px}.status{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px}.dot{width:8px;height:8px;border-radius:50%;background:#b1b8b2}.dot.on{background:#3d9a65;box-shadow:0 0 0 3px #3d9a651c}.hero{padding:16px 0 28px}.eyebrow{text-transform:uppercase;letter-spacing:.14em;color:#557266;font-size:11px;font-weight:750}.hero h1{font-size:clamp(36px,5vw,56px);letter-spacing:-.065em;line-height:1.05;margin:12px 0 10px}.hero p{color:var(--muted);font-size:16px;margin:0;max-width:620px;line-height:1.6}.grid{display:grid;grid-template-columns:340px 1fr;gap:20px;align-items:stretch}.card{background:rgba(255,255,255,.84);border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 35px #22382d08}.side{padding:20px}.label{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:#68736d;font-weight:700;margin-bottom:10px}.field{width:100%;border:1px solid var(--line);background:#fff;border-radius:10px;padding:11px 12px;color:#23332c;outline:none}.field:focus{border-color:#5a8b75;box-shadow:0 0 0 3px #5a8b7517}.hint{font-size:12px;line-height:1.5;color:#7b857f;margin:8px 0 20px}.drop{border:1px dashed #b8c5bb;background:#f8faf7;border-radius:14px;min-height:156px;display:flex;align-items:center;justify-content:center;text-align:center;padding:18px;transition:.2s}.drop.over{background:#edf5ef;border-color:#4c8368}.upload-icon{font-size:25px;color:var(--green);margin-bottom:7px}.drop strong{display:block;font-size:14px}.drop span{display:block;font-size:12px;color:var(--muted);margin-top:5px}.primary{border:0;background:var(--green);color:white;border-radius:10px;padding:11px 15px;font-weight:650;transition:.15s}.primary:hover{background:#103c31;transform:translateY(-1px)}.primary:disabled{opacity:.5;cursor:wait;transform:none}.full{width:100%;margin-top:12px}.doc{display:none;border-top:1px solid var(--line);margin-top:19px;padding-top:17px}.doc.show{display:block}.doc-name{font-weight:650;font-size:14px;overflow-wrap:anywhere}.doc-meta{font-size:12px;color:var(--muted);margin-top:5px}.chat{min-height:560px;display:flex;flex-direction:column;overflow:hidden}.chat-head{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}.chat-head strong{font-size:14px}.tag{font-size:11px;border-radius:100px;background:#edf3ee;color:#416653;padding:6px 9px;font-weight:650}.messages{flex:1;padding:24px;overflow:auto;display:flex;flex-direction:column;gap:17px;min-height:390px}.empty{margin:auto;text-align:center;max-width:340px;color:var(--muted);font-size:14px;line-height:1.6}.empty .symbol{font-size:34px;margin-bottom:9px}.bubble{max-width:88%;padding:13px 15px;border-radius:14px;font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}.user{align-self:flex-end;background:#e8efe9;color:#203e31;border-bottom-right-radius:4px}.assistant{align-self:flex-start;background:#f3f4f1;border:1px solid #e8ebe6;border-bottom-left-radius:4px}.sources{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.source{font-size:11px;border:1px solid #cfddd2;background:white;color:#416653;border-radius:100px;padding:4px 8px}.composer{border-top:1px solid var(--line);padding:16px;display:flex;gap:10px}.composer input{flex:1;min-width:0}.notice{padding:0 18px 14px;font-size:12px;color:var(--muted)}.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,12px);opacity:0;pointer-events:none;background:#24362d;color:white;padding:11px 15px;border-radius:10px;font-size:13px;transition:.2s;box-shadow:0 6px 22px #0002;max-width:90vw}.toast.show{opacity:1;transform:translate(-50%,0)}
+    @media(max-width:760px){.shell{padding:18px 14px 32px}.top{margin-bottom:18px}.grid{grid-template-columns:1fr}.chat{min-height:500px}.messages{min-height:320px}.hero{padding:8px 0 22px}.status{font-size:0}.status .dot{font-size:initial}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="top"><div class="brand"><span class="mark">P</span> Pagewise</div><div class="status"><i class="dot" id="healthDot"></i><span id="healthText">Connecting to your PDF assistant</span></div></header>
+    <section class="hero"><div class="eyebrow">Your documents, understood</div><h1>Ask your PDF<br>anything.</h1><p>Upload a document and get clear answers grounded in its pages, with source references you can check.</p></section>
+    <section class="grid">
+      <aside class="card side">
+        <div class="label">Connection</div>
+        <input class="field" id="apiKey" type="password" autocomplete="off" placeholder="App API key" aria-label="App API key">
+        <p class="hint">Enter the app key provided by the owner. It stays in this browser tab and is sent only to the configured API.</p>
+        <div class="label">Your document</div>
+        <label class="drop" id="drop"><input id="file" type="file" accept="application/pdf,.pdf" hidden><span><span class="upload-icon">↥</span><strong id="fileName">Drop a PDF here</strong><span id="fileHint">or click to choose a file</span></span></label>
+        <button class="primary full" id="uploadBtn">Upload PDF</button>
+        <div class="doc" id="doc"><div class="label">Ready to ask</div><div class="doc-name" id="docName"></div><div class="doc-meta" id="docMeta"></div></div>
+      </aside>
+      <section class="card chat">
+        <div class="chat-head"><strong>Document chat</strong><span class="tag" id="docTag">No document yet</span></div>
+        <div class="messages" id="messages"><div class="empty" id="empty"><div class="symbol">▤</div>Upload a PDF to start a conversation. Answers include page references when the document supports them.</div></div>
+        <div class="composer"><input class="field" id="question" placeholder="Ask a question about your PDF…" disabled><button class="primary" id="askBtn" disabled>Ask</button></div>
+        <div class="notice">Answers are generated from the uploaded document. Check cited pages for important details.</div>
+      </section>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status"></div>
+  <script>
+    const $ = id => document.getElementById(id);
+    let selectedFile = null, docId = null, toastTimer;
+    const apiBase = window.PDF_QA_API_URL || window.location.origin;
+    const headers = extra => ({'X-API-Key': $('apiKey').value.trim(), ...extra});
+    function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3400)}
+    async function checkHealth(){try{const r=await fetch(`${apiBase}/status/`);if(!r.ok)throw Error();const d=await r.json();$('healthDot').classList.add('on');$('healthText').textContent=d.mock_mode?'API online · mock mode':'API online'}catch{$('healthText').textContent='API unavailable'}}
+    const drop=$('drop');
+    drop.addEventListener('click',()=> $('file').click());
+    function showSelectedFile(file){selectedFile=file;$('fileName').textContent=file.name;$('fileHint').textContent='PDF selected'}
+    $('file').addEventListener('change',e=>{if(e.target.files[0])showSelectedFile(e.target.files[0])});
+    for(const ev of ['dragenter','dragover'])drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')});
+    for(const ev of ['dragleave','drop'])drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')});
+    drop.addEventListener('drop',e=>{const file=e.dataTransfer.files[0];if(file)showSelectedFile(file)});
+    $('uploadBtn').addEventListener('click',async()=>{
+      if(!$('apiKey').value.trim())return toast('Enter the app API key first.');
+      if(!selectedFile)return toast('Choose a PDF to upload.');
+      if(!selectedFile.name.toLowerCase().endsWith('.pdf'))return toast('Please choose a PDF file.');
+      const btn=$('uploadBtn');btn.disabled=true;btn.textContent='Uploading…';
+      try{const body=new FormData();body.append('file',selectedFile);const r=await fetch(`${apiBase}/upload-pdf/`,{method:'POST',headers:headers(),body});const d=await r.json();if(!r.ok)throw Error(d.detail||'Upload failed');docId=d.doc_id;$('docName').textContent=d.filename;$('docMeta').textContent=`${d.pages} pages · ${d.chunks} text sections`;$('doc').classList.add('show');$('docTag').textContent=d.filename;$('question').disabled=false;$('askBtn').disabled=false;$('messages').innerHTML='<div class="empty" id="empty"><div class="symbol">✳</div>Document ready. Ask a question and I’ll look for the answer in its pages.</div>';toast('PDF uploaded and ready.')}catch(e){toast(e.message)}finally{btn.disabled=false;btn.textContent='Upload PDF'}
+    });
+    function addBubble(text,kind,sources=[]){$('empty')?.remove();const box=document.createElement('div');box.className=`bubble ${kind}`;box.textContent=text;if(sources.length){const row=document.createElement('div');row.className='sources';[...new Set(sources.map(s=>s.page).filter(Boolean))].forEach(page=>{const chip=document.createElement('span');chip.className='source';chip.textContent=`Page ${page}`;row.append(chip)});box.append(row)}$('messages').append(box);$('messages').scrollTop=$('messages').scrollHeight}
+    async function ask(){const question=$('question').value.trim();if(!question||!docId)return;if(!$('apiKey').value.trim())return toast('Enter the app API key first.');addBubble(question,'user');$('question').value='';$('askBtn').disabled=true;$('askBtn').textContent='…';try{const r=await fetch(`${apiBase}/ask/`,{method:'POST',headers:headers({'Content-Type':'application/json'}),body:JSON.stringify({doc_id:docId,question})});const d=await r.json();if(!r.ok)throw Error(d.detail||'Could not get an answer');addBubble(d.answer||'No answer returned.','assistant',d.sources||[])}catch(e){addBubble(`Sorry, I couldn’t answer that. ${e.message}`,'assistant')}finally{$('askBtn').disabled=false;$('askBtn').textContent='Ask';$('question').focus()}}
+    $('askBtn').addEventListener('click',ask);$('question').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ask()}});checkHealth();
+  </script>
+</body>
+</html>

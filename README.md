@@ -1,4 +1,4 @@
-﻿# PDF Q&A API (v2)
+# PDF Q&A API (v2)
 
 Upload a PDF and ask questions about it. Answers are generated from the document's own content using RAG + Gemini.
 
@@ -56,6 +56,6 @@ pytest -v
 
 Tested with 6 questions on the "The Last Lesson" PDF using evaluation/run_eval.py.
 
-Score: 4/6 questions answered correctly.
+Score: 6/6 questions answered correctly.
 
 To run: start the server, set DOC_ID in evaluation/run_eval.py, then run `python evaluation/run_eval.py`

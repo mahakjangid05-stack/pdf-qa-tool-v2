@@ -1,3 +1,4 @@
+from backend.hybrid import hybrid_search
 import hashlib
 import io
 import json
@@ -10,12 +11,17 @@ from typing import Dict, List
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).parent / ".env", override=True)
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from google import genai
 from google.genai import types
 from pydantic import BaseModel
 from PyPDF2 import PdfReader
 app = FastAPI(title="PDF Q&A Tool v2")
 
+RETRIEVAL_MODE = os.getenv("RETRIEVAL_MODE", "hybrid").strip().lower()
+if RETRIEVAL_MODE not in ("keyword", "hybrid"):
+    raise ValueError(f"Invalid RETRIEVAL_MODE: {RETRIEVAL_MODE}")
+print("RETRIEVAL_MODE:", RETRIEVAL_MODE)
 def verify_key(x_api_key: str = Header(None)):
     expected = os.getenv("APP_API_KEY")
     if not expected or not x_api_key or not secrets.compare_digest(x_api_key, expected):
@@ -34,7 +40,7 @@ print("MOCK MODE:", MOCK_MODE, "| GEMINI_API_KEY found:", bool(API_KEY), "| MODE
 DATA_FILE = Path("data.json")
 CHUNK_SIZE = 800
 CHUNK_OVERLAP = 100
-TOP_K = 3
+TOP_K = 5
 
 STOPWORDS = {
     "a", "an", "the", "is", "are", "was", "were", "of", "in", "on", "to", "and",
@@ -103,7 +109,7 @@ def ask_llm(question: str, context: str) -> str:
         config=types.GenerateContentConfig(
             system_instruction=(
                 "You answer questions using ONLY the provided document context. "
-                "If the answer is not in the context, say so clearly. "
+                "If the answer is not in the context, say so clearly. " "After each fact, cite its source page as [Page N], using the [Page N] labels in the context. "
                 "Reply in the same language as the question."
             ),
             max_output_tokens=1000,
@@ -122,7 +128,7 @@ class QuestionRequest(BaseModel):
 # ---------- Endpoints ----------
 @app.get("/")
 def root():
-    return {"message": "pdf q&A tool v2 running", "docs": "/docs"}
+    return FileResponse(Path(__file__).parent / "frontend" / "index.html")
 
 
 @app.get("/status/")
@@ -202,7 +208,10 @@ def ask(req: QuestionRequest):
     if not doc:
         raise HTTPException(status_code=404, detail="doc_id not found. Upload the PDF first.")
 
-    matched = keyword_search(req.question, doc["chunks"])
+    if RETRIEVAL_MODE == "hybrid":
+        matched = hybrid_search(req.question, req.doc_id, doc["chunks"], top_k=TOP_K)
+    else:
+        matched = keyword_search(req.question, doc["chunks"])
     context = "\n\n".join(f"[Page {c['page']}] {c['text']}" for c in matched)
 
     try:

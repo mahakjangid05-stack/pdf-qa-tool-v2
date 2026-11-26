@@ -5,3 +5,4 @@ PyPDF2
 chromadb
 google-genai
 python-dotenv
+rank_bm25
