@@ -9,8 +9,8 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=True)
 
 BASE_URL = "http://127.0.0.1:8000"
-DOC_ID = "PASTE_DOC_ID_HERE"  # Swagger ke /documents/ se copy karke yahan daal
-HEADERS = {"X-API-Key": os.getenv("APP_API_KEY", "")}
+DOC_ID = "5294a189ad684da8b78720924ff58138"
+HEADERS = {"X-API-Key": os.getenv("APP_API_KEY", "pdf-tool-7k3x9q2mmahak")}
 
 # (sawaal, answer mein in words mein se koi ek hona chahiye - lowercase mein)
 # Apne PDF ke content ke hisaab se badal le.

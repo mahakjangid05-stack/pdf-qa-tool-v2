@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 from typing import Dict, List
 from dotenv import load_dotenv
-load_dotenv(Path(__file__).parent / ".env", override=True)
+load_dotenv(Path(__file__).parent / ".env", override=False)
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from google import genai
