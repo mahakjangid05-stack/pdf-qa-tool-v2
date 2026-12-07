@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+import time
 import uuid
 from pathlib import Path
 from typing import Dict, List
@@ -103,18 +104,35 @@ def keyword_search(question: str, chunks: List[dict]) -> List[dict]:
 def ask_llm(question: str, context: str) -> str:
     if MOCK_MODE:
         return "[MOCK MODE - no API key set] Most relevant text found:\n\n" + context[:500]
-    resp = client.models.generate_content(
-        model=MODEL,
-        contents=f"Context:\n{context}\n\nQuestion: {question}",
-        config=types.GenerateContentConfig(
-            system_instruction=(
-                "You answer questions using ONLY the provided document context. "
-                "If the answer is not in the context, say so clearly. " "After each fact, cite its source page as [Page N], using the [Page N] labels in the context. "
-                "Reply in the same language as the question."
-            ),
-            max_output_tokens=1000,
+
+    prompt = f"Context:\n{context}\n\nQuestion: {question}"
+    config = types.GenerateContentConfig(
+        system_instruction=(
+            "You answer questions using ONLY the provided document context. "
+            "If the answer is not in the context, say so clearly. " "After each fact, cite its source page as [Page N], using the [Page N] labels in the context. "
+            "Reply in the same language as the question."
         ),
+        max_output_tokens=1000,
     )
+
+    retryable_statuses = {429, 500, 502, 503, 504}
+    for attempt in range(3):
+        try:
+            resp = client.models.generate_content(
+                model=MODEL,
+                contents=prompt,
+                config=config,
+            )
+            break
+        except Exception as exc:
+            try:
+                status = int(getattr(exc, "code", None) or getattr(exc, "status_code", None))
+            except (TypeError, ValueError):
+                raise
+            if status not in retryable_statuses or attempt == 2:
+                raise
+            time.sleep(1.5 * (2 ** attempt))
+
     if not resp.text:
         raise ValueError("Empty response from Gemini (maybe blocked)")
     return resp.text
@@ -217,7 +235,17 @@ def ask(req: QuestionRequest):
     try:
         answer = ask_llm(req.question, context)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"LLM error: {e}")
+        try:
+            llm_status = int(getattr(e, "code", None) or getattr(e, "status_code", None))
+        except (TypeError, ValueError):
+            llm_status = None
+        if llm_status in {429, 500, 502, 503, 504}:
+            raise HTTPException(
+                status_code=503,
+                detail="Gemini is temporarily busy. Please try your question again shortly.",
+                headers={"Retry-After": "10"},
+            ) from e
+        raise HTTPException(status_code=502, detail=f"LLM error: {e}") from e
 
     history.setdefault(req.doc_id, []).append({"question": req.question, "answer": answer})
     save_data()
