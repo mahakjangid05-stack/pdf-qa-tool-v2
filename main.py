@@ -32,6 +32,7 @@ def verify_key(x_api_key: str = Header(None)):
 # ---------- Config ----------
 API_KEY = os.getenv("GEMINI_API_KEY")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip()
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 MOCK_MODE = client is None
 print("MOCK MODE:", MOCK_MODE, "| GEMINI_API_KEY found:", bool(API_KEY), "| MODEL:", MODEL)
@@ -116,22 +117,37 @@ def ask_llm(question: str, context: str) -> str:
     )
 
     retryable_statuses = {429, 500, 502, 503, 504}
-    for attempt in range(3):
-        try:
-            resp = client.models.generate_content(
-                model=MODEL,
-                contents=prompt,
-                config=config,
-            )
-            break
-        except Exception as exc:
+    model_candidates = [MODEL]
+    if FALLBACK_MODEL and FALLBACK_MODEL not in model_candidates:
+        model_candidates.append(FALLBACK_MODEL)
+
+    last_error = None
+    resp = None
+    for candidate in model_candidates:
+        for attempt in range(3):
             try:
-                status = int(getattr(exc, "code", None) or getattr(exc, "status_code", None))
-            except (TypeError, ValueError):
-                raise
-            if status not in retryable_statuses or attempt == 2:
-                raise
-            time.sleep(1.5 * (2 ** attempt))
+                resp = client.models.generate_content(
+                    model=candidate,
+                    contents=prompt,
+                    config=config,
+                )
+                break
+            except Exception as exc:
+                try:
+                    status = int(getattr(exc, "code", None) or getattr(exc, "status_code", None))
+                except (TypeError, ValueError):
+                    raise
+                if status not in retryable_statuses:
+                    raise
+                last_error = exc
+                if attempt == 2:
+                    break
+                time.sleep(1.5 * (2 ** attempt))
+        if resp is not None:
+            break
+
+    if resp is None:
+        raise last_error or RuntimeError("All Gemini models failed without a response")
 
     if not resp.text:
         raise ValueError("Empty response from Gemini (maybe blocked)")
