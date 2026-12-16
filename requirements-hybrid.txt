@@ -1,0 +1,3 @@
+-r requirements.txt
+chromadb
+rank_bm25

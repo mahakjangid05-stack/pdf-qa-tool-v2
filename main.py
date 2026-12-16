@@ -1,4 +1,3 @@
-from backend.hybrid import hybrid_search
 import hashlib
 import io
 import json
@@ -13,13 +12,14 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).parent / ".env", override=False)
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 from google import genai
 from google.genai import types
 from pydantic import BaseModel
 from PyPDF2 import PdfReader
 app = FastAPI(title="PDF Q&A Tool v2")
 
-RETRIEVAL_MODE = os.getenv("RETRIEVAL_MODE", "hybrid").strip().lower()
+RETRIEVAL_MODE = os.getenv("RETRIEVAL_MODE", "keyword").strip().lower()
 if RETRIEVAL_MODE not in ("keyword", "hybrid"):
     raise ValueError(f"Invalid RETRIEVAL_MODE: {RETRIEVAL_MODE}")
 print("RETRIEVAL_MODE:", RETRIEVAL_MODE)
@@ -32,8 +32,10 @@ def verify_key(x_api_key: str = Header(None)):
 # ---------- Config ----------
 API_KEY = os.getenv("GEMINI_API_KEY")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip()
-client = genai.Client(api_key=API_KEY) if API_KEY else None
+client = genai.Client(
+    api_key=API_KEY,
+    http_options=types.HttpOptions(timeout=20000),
+) if API_KEY else None
 MOCK_MODE = client is None
 print("MOCK MODE:", MOCK_MODE, "| GEMINI_API_KEY found:", bool(API_KEY), "| MODEL:", MODEL)
 
@@ -88,6 +90,12 @@ def chunk_pages(pages: List[str]) -> List[dict]:
     return chunks
 
 
+def extract_pdf_chunks(raw: bytes):
+    reader = PdfReader(io.BytesIO(raw))
+    pages = [(page.extract_text() or "") for page in reader.pages]
+    return pages, chunk_pages(pages)
+
+
 def keyword_search(question: str, chunks: List[dict]) -> List[dict]:
     words = [w for w in re.findall(r"\w+", question.lower()) if w not in STOPWORDS]
     scored = []
@@ -113,41 +121,16 @@ def ask_llm(question: str, context: str) -> str:
             "If the answer is not in the context, say so clearly. " "After each fact, cite its source page as [Page N], using the [Page N] labels in the context. "
             "Reply in the same language as the question."
         ),
-        max_output_tokens=1000,
+        max_output_tokens=450,
     )
 
-    retryable_statuses = {429, 500, 502, 503, 504}
-    model_candidates = [MODEL]
-    if FALLBACK_MODEL and FALLBACK_MODEL not in model_candidates:
-        model_candidates.append(FALLBACK_MODEL)
-
-    last_error = None
-    resp = None
-    for candidate in model_candidates:
-        for attempt in range(3):
-            try:
-                resp = client.models.generate_content(
-                    model=candidate,
-                    contents=prompt,
-                    config=config,
-                )
-                break
-            except Exception as exc:
-                try:
-                    status = int(getattr(exc, "code", None) or getattr(exc, "status_code", None))
-                except (TypeError, ValueError):
-                    raise
-                if status not in retryable_statuses:
-                    raise
-                last_error = exc
-                if attempt == 2:
-                    break
-                time.sleep(1.5 * (2 ** attempt))
-        if resp is not None:
-            break
-
-    if resp is None:
-        raise last_error or RuntimeError("All Gemini models failed without a response")
+    # Bound each user request to one Gemini call; repeated retries across
+    # models can make a slow or unavailable provider hold the client for minutes.
+    resp = client.models.generate_content(
+        model=MODEL,
+        contents=prompt,
+        config=config,
+    )
 
     if not resp.text:
         raise ValueError("Empty response from Gemini (maybe blocked)")
@@ -194,7 +177,9 @@ def get_history(doc_id: str):
 async def upload_pdf(file: UploadFile = File(...)):
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only .pdf files are allowed")
+    started = time.perf_counter()
     raw = await file.read()
+    print(f"[timing] upload read: {time.perf_counter() - started:.2f}s; bytes={len(raw)}")
     file_hash = hashlib.sha256(raw).hexdigest()
     for existing_id, existing in documents.items():
         if existing.get("file_hash") == file_hash:
@@ -207,12 +192,12 @@ async def upload_pdf(file: UploadFile = File(...)):
             }
 
     try:
-        reader = PdfReader(io.BytesIO(raw))
-        pages = [(p.extract_text() or "") for p in reader.pages]
+        started = time.perf_counter()
+        pages, chunks = await run_in_threadpool(extract_pdf_chunks, raw)
+        print(f"[timing] PDF extract/chunk: {time.perf_counter() - started:.2f}s; pages={len(pages)}; chunks={len(chunks)}")
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Could not read PDF: {e}")
 
-    chunks = chunk_pages(pages)
     if not chunks:
         raise HTTPException(
             status_code=400,
@@ -226,14 +211,16 @@ async def upload_pdf(file: UploadFile = File(...)):
         "file_hash": file_hash,
     }
     history[doc_id] = []
+    started = time.perf_counter()
     save_data()
+    print(f"[timing] upload save: {time.perf_counter() - started:.2f}s")
 
     return {
         "doc_id": doc_id,
         "filename": documents[doc_id]["filename"],
         "pages": len(pages),
         "chunks": len(chunks),
-        "chars_ex ,BĀtracted": sum(len(p) for p in pages),
+        "chars_extracted": sum(len(p) for p in pages),
     }
 
 @app.post("/ask/", dependencies=[Depends(verify_key)])
@@ -242,15 +229,22 @@ def ask(req: QuestionRequest):
     if not doc:
         raise HTTPException(status_code=404, detail="doc_id not found. Upload the PDF first.")
 
+    search_started = time.perf_counter()
     if RETRIEVAL_MODE == "hybrid":
+        from backend.hybrid import hybrid_search
+
         matched = hybrid_search(req.question, req.doc_id, doc["chunks"], top_k=TOP_K)
     else:
         matched = keyword_search(req.question, doc["chunks"])
+    print(f"[timing] search ({RETRIEVAL_MODE}): {time.perf_counter() - search_started:.2f}s")
     context = "\n\n".join(f"[Page {c['page']}] {c['text']}" for c in matched)
 
+    llm_started = time.perf_counter()
     try:
         answer = ask_llm(req.question, context)
+        print(f"[timing] Gemini: {time.perf_counter() - llm_started:.2f}s")
     except Exception as e:
+        print(f"[timing] Gemini failed after {time.perf_counter() - llm_started:.2f}s: {type(e).__name__}")
         try:
             llm_status = int(getattr(e, "code", None) or getattr(e, "status_code", None))
         except (TypeError, ValueError):
@@ -264,7 +258,9 @@ def ask(req: QuestionRequest):
         raise HTTPException(status_code=502, detail=f"LLM error: {e}") from e
 
     history.setdefault(req.doc_id, []).append({"question": req.question, "answer": answer})
+    started = time.perf_counter()
     save_data()
+    print(f"[timing] answer save: {time.perf_counter() - started:.2f}s")
 
     return {
         "doc_id": req.doc_id,
