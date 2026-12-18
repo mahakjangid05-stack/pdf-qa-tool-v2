@@ -32,7 +32,7 @@ def verify_key(x_api_key: str = Header(None)):
 
 # ---------- Config ----------
 API_KEY = os.getenv("GEMINI_API_KEY")
-MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+MODEL = os.getenv("GEMINI_QA_MODEL", "gemini-3.5-flash-lite")
 client = genai.Client(
     api_key=API_KEY,
     http_options=types.HttpOptions(
@@ -114,6 +114,20 @@ def keyword_search(question: str, chunks: List[dict]) -> List[dict]:
         return top
     return chunks[:TOP_K]
 
+
+def relevant_passage(question: str, chunks: List[dict]):
+    words = set(re.findall(r"\w+", question.lower())) - STOPWORDS
+    if not words:
+        return None
+    ranked = [
+        (len(words & set(re.findall(r"\w+", chunk["text"].lower()))), chunk)
+        for chunk in chunks
+    ]
+    if not ranked:
+        return None
+    score, chunk = max(ranked, key=lambda item: item[0])
+    return chunk if score > 0 else None
+
 async def ask_llm(question: str, context: str) -> str:
     if MOCK_MODE:
         return "[MOCK MODE - no API key set] Most relevant text found:\n\n" + context[:500]
@@ -136,7 +150,7 @@ async def ask_llm(question: str, context: str) -> str:
             contents=prompt,
             config=config,
         ),
-        timeout=20,
+        timeout=12,
     )
 
     if not resp.text:
@@ -258,6 +272,7 @@ async def ask(req: QuestionRequest):
             llm_status = int(getattr(e, "code", None) or getattr(e, "status_code", None))
         except (TypeError, ValueError):
             llm_status = None
+        print(f"[timing] Gemini error status: {llm_status}; type={type(e).__name__}")
         error_name = type(e).__name__.lower()
         temporary_failure = (
             llm_status in {429, 500, 502, 503, 504}
@@ -265,15 +280,24 @@ async def ask(req: QuestionRequest):
             or "connection" in error_name
         )
         if temporary_failure:
+            passage = relevant_passage(req.question, matched)
+            if passage:
+                answer = (
+                    "Gemini is temporarily unavailable. Here is a relevant passage "
+                    f"from your PDF [Page {passage['page']}]:\n\n{passage['text']}"
+                )
+                matched = [passage]
+            else:
+                raise HTTPException(
+                    status_code=503,
+                    detail="The assistant is temporarily unavailable. Please try again shortly.",
+                    headers={"Retry-After": "5"},
+                ) from e
+        else:
             raise HTTPException(
-                status_code=503,
-                detail="The assistant is temporarily unavailable. Please try again shortly.",
-                headers={"Retry-After": "5"},
+                status_code=502,
+                detail="I couldn't generate an answer right now. Please try again shortly.",
             ) from e
-        raise HTTPException(
-            status_code=502,
-            detail="I couldn't generate an answer right now. Please try again shortly.",
-        ) from e
 
     history.setdefault(req.doc_id, []).append({"question": req.question, "answer": answer})
     started = time.perf_counter()
