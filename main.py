@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import io
 import json
@@ -34,7 +35,10 @@ API_KEY = os.getenv("GEMINI_API_KEY")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 client = genai.Client(
     api_key=API_KEY,
-    http_options=types.HttpOptions(timeout=20000),
+    http_options=types.HttpOptions(
+        timeout=20000,
+        retry_options=types.HttpRetryOptions(attempts=1),
+    ),
 ) if API_KEY else None
 MOCK_MODE = client is None
 print("MOCK MODE:", MOCK_MODE, "| GEMINI_API_KEY found:", bool(API_KEY), "| MODEL:", MODEL)
@@ -110,7 +114,7 @@ def keyword_search(question: str, chunks: List[dict]) -> List[dict]:
         return top
     return chunks[:TOP_K]
 
-def ask_llm(question: str, context: str) -> str:
+async def ask_llm(question: str, context: str) -> str:
     if MOCK_MODE:
         return "[MOCK MODE - no API key set] Most relevant text found:\n\n" + context[:500]
 
@@ -126,10 +130,13 @@ def ask_llm(question: str, context: str) -> str:
 
     # Bound each user request to one Gemini call; repeated retries across
     # models can make a slow or unavailable provider hold the client for minutes.
-    resp = client.models.generate_content(
-        model=MODEL,
-        contents=prompt,
-        config=config,
+    resp = await asyncio.wait_for(
+        client.aio.models.generate_content(
+            model=MODEL,
+            contents=prompt,
+            config=config,
+        ),
+        timeout=20,
     )
 
     if not resp.text:
@@ -224,7 +231,7 @@ async def upload_pdf(file: UploadFile = File(...)):
     }
 
 @app.post("/ask/", dependencies=[Depends(verify_key)])
-def ask(req: QuestionRequest):
+async def ask(req: QuestionRequest):
     doc = documents.get(req.doc_id)
     if not doc:
         raise HTTPException(status_code=404, detail="doc_id not found. Upload the PDF first.")
@@ -233,7 +240,9 @@ def ask(req: QuestionRequest):
     if RETRIEVAL_MODE == "hybrid":
         from backend.hybrid import hybrid_search
 
-        matched = hybrid_search(req.question, req.doc_id, doc["chunks"], top_k=TOP_K)
+        matched = await run_in_threadpool(
+            hybrid_search, req.question, req.doc_id, doc["chunks"], top_k=TOP_K
+        )
     else:
         matched = keyword_search(req.question, doc["chunks"])
     print(f"[timing] search ({RETRIEVAL_MODE}): {time.perf_counter() - search_started:.2f}s")
@@ -241,7 +250,7 @@ def ask(req: QuestionRequest):
 
     llm_started = time.perf_counter()
     try:
-        answer = ask_llm(req.question, context)
+        answer = await ask_llm(req.question, context)
         print(f"[timing] Gemini: {time.perf_counter() - llm_started:.2f}s")
     except Exception as e:
         print(f"[timing] Gemini failed after {time.perf_counter() - llm_started:.2f}s: {type(e).__name__}")
