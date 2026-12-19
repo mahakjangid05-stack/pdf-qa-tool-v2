@@ -273,31 +273,21 @@ async def ask(req: QuestionRequest):
         except (TypeError, ValueError):
             llm_status = None
         print(f"[timing] Gemini error status: {llm_status}; type={type(e).__name__}")
-        error_name = type(e).__name__.lower()
-        temporary_failure = (
-            llm_status in {429, 500, 502, 503, 504}
-            or "timeout" in error_name
-            or "connection" in error_name
-        )
-        if temporary_failure:
-            passage = relevant_passage(req.question, matched)
-            if passage:
-                answer = (
-                    "Gemini is temporarily unavailable. Here is a relevant passage "
-                    f"from your PDF [Page {passage['page']}]:\n\n{passage['text']}"
-                )
-                matched = [passage]
-            else:
-                raise HTTPException(
-                    status_code=503,
-                    detail="The assistant is temporarily unavailable. Please try again shortly.",
-                    headers={"Retry-After": "5"},
-                ) from e
+        # A provider failure should not prevent the user from seeing a
+        # matching passage that is already available in their document.
+        passage = relevant_passage(req.question, doc["chunks"])
+        if passage:
+            answer = (
+                "Here is a matching passage from your PDF "
+                f"[Page {passage['page']}] (AI answer unavailable):\n\n{passage['text']}"
+            )
+            matched = [passage]
         else:
-            raise HTTPException(
-                status_code=502,
-                detail="I couldn't generate an answer right now. Please try again shortly.",
-            ) from e
+            answer = (
+                "I couldn't find a close text match in the PDF right now. "
+                "Try asking using words from the document."
+            )
+            matched = []
 
     history.setdefault(req.doc_id, []).append({"question": req.question, "answer": answer})
     started = time.perf_counter()
